@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F9F9F9">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="30dp">
+
+            <!-- FOTO PROFILE MASKOT -->
+            <ImageView
+                android:id="@+id/imgProfile"
+                android:layout_width="70dp"
+                android:layout_height="70dp"
+                android:src="@drawable/ic_bantuin_mascot"
+                android:scaleType="centerCrop"
+                android:background="@drawable/bg_circle_avatar"
+                android:padding="3dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginStart="15dp">
+
+                <TextView
+                    android:id="@+id/tvUserName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Memuat..."
+                    android:textColor="#B5F46D"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvUserEmail"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Memuat..."
+                    android:textSize="14sp"
+                    android:textColor="#666666"/>
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Keamanan &amp; Akun"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#4CAF50"
+            android:layout_marginBottom="8dp"/>
+
+        <Button
+            android:id="@+id/btnGantiEmail"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:layout_marginBottom="8dp"
+            android:backgroundTint="#B5F46D"
+            android:gravity="start|center_vertical"
+            android:text="📧   Ganti Email"
+            android:textColor="#333333" />
+
+        <Button
+            android:id="@+id/btnGantiPin"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:layout_marginBottom="8dp"
+            android:backgroundTint="#B5F46D"
+            android:gravity="start|center_vertical"
+            android:text="🔐   Ganti PIN / Password"
+            android:textColor="#333333" />
+
+        <Button
+            android:id="@+id/btnRiwayatMasuk"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:layout_marginBottom="25dp"
+            android:backgroundTint="#B5F46D"
+            android:gravity="start|center_vertical"
+            android:text="🕒   Riwayat Masuk Sesi"
+            android:textColor="#333333" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Fitur &amp; Transaksi"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#4CAF50"
+            android:layout_marginBottom="8dp"/>
+
+        <Button
+            android:id="@+id/btnMetodePembayaran"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:layout_marginBottom="8dp"
+            android:backgroundTint="#B5F46D"
+            android:gravity="start|center_vertical"
+            android:text="💳   Metode Pembayaran (Demo)"
+            android:textColor="#333333" />
+
+        <Button
+            android:id="@+id/btnAktivitas"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:layout_marginBottom="25dp"
+            android:backgroundTint="#B5F46D"
+            android:gravity="start|center_vertical"
+            android:text="📈   Aktivitas &amp; Penggunaan Jasa"
+            android:textColor="#333333" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Zona Bahaya"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#E53935"
+            android:layout_marginBottom="8dp"/>
+
+        <Button
+            android:id="@+id/btnHapusAkun"
+            android:text="🗑️   Hapus Akun Permanen"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:backgroundTint="#FFEBEE"
+            android:textColor="#C62828"
+            android:gravity="start|center_vertical"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnLogOut"
+            android:text="🚪   Keluar Aplikasi (Log Out)"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:backgroundTint="#C62828"
+            android:textColor="#FFFFFF"
+            android:gravity="center"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+</ScrollView>

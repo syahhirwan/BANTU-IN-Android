@@ -1,0 +1,818 @@
+Terjadi banyak error di main activity kt berikut adalah codingan aplikasi :
+
+build.gradle.kts :
+import com.android.build.api.dsl.ApplicationExtension
+
+        plugins {
+            alias(libs.plugins.android.application)
+            // Plugin 'org.jetbrains.kotlin.android' telah dihapus sepenuhnya!
+            // Mulai AGP 9.0+, Kotlin otomatis dikompilasi oleh AGP secara built-in.
+        }
+
+// Menggunakan ApplicationExtension secara eksplisit untuk menghapus warning Project.android() is deprecated
+extensions.configure<ApplicationExtension> {
+    namespace = "com.example.bantu_in"
+    compileSdk = 34 // Menggunakan SDK 34 yang sangat stabil untuk OSMDroid
+
+    defaultConfig {
+        applicationId = "com.example.bantu_in"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+}
+
+dependencies {
+    // PUSTAKA DASAR ANDROID (Wajib Ada)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+
+    // PUSTAKA RETROFIT & GSON (Koneksi Server ke MongoDB)
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.10.0")
+
+    // PUSTAKA OPENSTREETMAP (100% GRATIS SELAMANYA)
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
+
+    // PUSTAKA PENGUJIAN (Bawaan)
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.junit)
+}
+
+ini gradle.propterties :
+# Project-wide Gradle settings.
+# IDE (e.g. Android Studio) users:
+# Gradle settings configured through the IDE *will override*
+# any settings specified in this file.
+# For more details on how to configure your build environment visit
+# http://www.gradle.org/docs/current/userguide/build_environment.html
+# Specifies the JVM arguments used for the daemon process.
+# The setting is particularly useful for tweaking memory settings.
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+# When configured, Gradle will run in incubating parallel mode.
+# This option should only be used with decoupled projects. For more details, visit
+# https://developer.android.com/r/tools/gradle-multi-project-decoupled-projects
+# org.gradle.parallel=true
+# Kotlin code style for this project: "official" or "obsolete":
+kotlin.code.style=official
+
+android.useAndroidX=true
+android.enableJetifier=false
+# android.enableAppCompileTimeRClass=false
+android.uniquePackageNames=false
+android.dependency.useConstraints=true
+android.r8.strictFullModeForKeepRules=false
+
+ini android manifest xml :
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Izin Akses Internet & Jaringan untuk memuat peta gratis OSM -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Izin Lokasi untuk fitur pencarian tukang terdekat -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- Izin penyimpanan sementara gambar peta (Tile Caching) -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name="com.example.bantu_in.MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
+
+ini bantuinapi.kt :
+
+package com.example.bantu_in
+
+import retrofit2.Call
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.Body
+import retrofit2.http.POST
+import retrofit2.http.GET
+import retrofit2.http.Query
+
+data class UserRequest(
+    val name: String,
+    val email: String,
+    val role: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class LocationResponse(
+    val type: String,
+    val coordinates: List<Double> // Format MongoDB: [longitude, latitude]
+)
+
+data class UserResponse(
+    val name: String,
+    val email: String,
+    val role: String,
+    val location: LocationResponse
+)
+
+data class ApiResponse(
+    val message: String
+)
+
+interface BantuInApi {
+    @POST("/api/register")
+    fun registerUser(@Body user: UserRequest): Call<ApiResponse>
+
+    // Pintu masuk pencarian geospatial tukang terdekat
+    @GET("/api/workers/nearby")
+    fun getNearbyWorkers(
+        @Query("latitude") lat: Double,
+        @Query("longitude") lng: Double,
+        @Query("radiusInKm") radius: Double
+    ): Call<List<UserResponse>>
+
+    companion object {
+        // Alamat IP Laptop Anda yang baru saja diperiksa
+        private const val BASE_URL = "http://192.168.18.226:3000/"
+
+        fun create(): BantuInApi {
+            val retrofit = Retrofit.Builder()
+                .addConverterFactory(GsonConverterFactory.create())
+                .baseUrl(BASE_URL)
+                .build()
+            return retrofit.create(BantuInApi::class.java)
+        }
+    }
+}
+
+ini codingan main activity kt :
+package com.example.bantu_in
+
+import android.app.Activity
+import android.os.Bundle
+import android.preference.PreferenceManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.Toast
+import com.example.bantu_in.network.ApiResponse
+import com.example.bantu_in.network.BantuInApi
+import com.example.bantu_in.network.UserRequest
+import com.example.bantu_in.network.UserResponse
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
+
+/**
+ * MainActivity menggunakan OpenStreetMap (OSMDroid) programmatic murni
+ * agar 100% gratis selamanya dan bebas dari segala crash XML/Material theme.
+ */
+class MainActivity : Activity() {
+
+    private lateinit var map: MapView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // WAJIB: Memuat konfigurasi OSMDroid untuk caching peta lokal
+        val ctx = applicationContext
+        Configuration.getInstance().load(ctx, PreferenceManager.getDefaultSharedPreferences(ctx))
+        // Menambahkan User-Agent unik agar server OSM tidak memblokir aplikasi kita
+        Configuration.getInstance().userAgentValue = packageName
+
+        // Kontainer utama (FrameLayout) agar tombol melayang di atas peta
+        val rootLayout = FrameLayout(this)
+
+        // 1. Inisialisasi MapView
+        map = MapView(this).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+        }
+
+        // Atur posisi awal kamera peta ke Jakarta Selatan secara default
+        val mapController = map.controller
+        mapController.setZoom(14.5)
+        val startPoint = GeoPoint(-6.200000, 106.816666)
+        mapController.setCenter(startPoint)
+
+        rootLayout.addView(map)
+
+        // 2. Kontainer Vertikal untuk Tombol Melayang di bagian bawah
+        val buttonContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(50, 50, 50, 50)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = android.view.Gravity.BOTTOM
+            }
+        }
+
+        // Tombol 1: Tes Kirim Data Tukang
+        val btnKirim = Button(this).apply {
+            text = "TES KIRIM DATA TUKANG"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(0, 0, 0, 20) // Beri jarak bawah
+            }
+        }
+
+        // Tombol 2: Cari Tukang Terdekat
+        val btnCari = Button(this).apply {
+            text = "CARI TUKANG TERDEKAT"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Susun komponen layout
+        buttonContainer.addView(btnKirim)
+        buttonContainer.addView(btnCari)
+        rootLayout.addView(buttonContainer)
+
+        setContentView(rootLayout)
+
+        // Set up Listener Klik
+        btnKirim.setOnClickListener {
+            sendTestData()
+        }
+
+        btnCari.setOnClickListener {
+            findNearbyWorkers()
+        }
+    }
+
+    private fun sendTestData() {
+        val api = BantuInApi.create()
+        val emailAcak = "tes_${System.currentTimeMillis()}@batuin.com"
+
+        val testUser = UserRequest(
+            name = "Tukang Listrik Tes",
+            email = emailAcak,
+            role = "worker",
+            latitude = -6.200000,
+            longitude = 106.816666
+        )
+
+        api.registerUser(testUser).enqueue(object : Callback<ApiResponse> {
+            override fun onResponse(call: Call<ApiResponse>, response: Response<ApiResponse>) {
+                if (response.isSuccessful) {
+                    val successMsg = response.body()?.message ?: "Berhasil"
+                    Toast.makeText(this@MainActivity, "BERHASIL: $successMsg", Toast.LENGTH_LONG).show()
+
+                    // Tambah marker instan di peta untuk pengetesan
+                    val posisiTukang = GeoPoint(-6.200000, 106.816666)
+                    val startMarker = Marker(map).apply {
+                        position = posisiTukang
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        title = "Tukang Listrik Tes (Baru Terdaftar)"
+                    }
+                    map.overlays.add(startMarker)
+                    map.invalidate() // Menggambar ulang peta
+                } else {
+                    Toast.makeText(this@MainActivity, "GAGAL: Server menolak (Code ${response.code()})", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onFailure(call: Call<ApiResponse>, t: Throwable) {
+                Toast.makeText(this@MainActivity, "ERROR: ${t.message}", Toast.LENGTH_SHORT).show()
+            }
+        })
+    }
+
+    private fun findNearbyWorkers() {
+        val api = BantuInApi.create()
+
+        // Simulasi koordinat posisi user di pusat Jakarta Selatan
+        val userLatitude = -6.200000
+        val userLongitude = 106.816666
+        val radiusPencarianKm = 10.0
+
+        api.getNearbyWorkers(userLatitude, userLongitude, radiusPencarianKm).enqueue(object : Callback<List<UserResponse>> {
+            override fun onResponse(call: Call<List<UserResponse>>, response: Response<List<UserResponse>>) {
+                if (response.isSuccessful) {
+                    val daftarTukang = response.body() ?: emptyList()
+
+                    if (daftarTukang.isNotEmpty()) {
+                        // Bersihkan seluruh penanda (marker) lama di peta
+                        map.overlays.clear()
+
+                        // Tambahkan marker untuk setiap mitra yang ditemukan
+                        for (tukang in daftarTukang) {
+                            val lng = tukang.location.coordinates[0]
+                            val lat = tukang.location.coordinates[1]
+                            val posisiTukang = GeoPoint(lat, lng)
+
+                            val marker = Marker(map).apply {
+                                position = posisiTukang
+                                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                                title = tukang.name
+                                snippet = "Kategori: ${tukang.role}"
+                            }
+                            map.overlays.add(marker)
+                        }
+
+                        // Geser halus kamera peta ke lokasi user dan perbarui gambar
+                        val lokasiUser = GeoPoint(userLatitude, userLongitude)
+                        map.controller.animateTo(lokasiUser)
+                        map.invalidate()
+
+                        Toast.makeText(
+                            this@MainActivity,
+                            "BERHASIL: Menemukan ${daftarTukang.size} tukang di peta gratis!",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "TIDAK ADA TUKANG di sekitar radius 10 KM!",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } else {
+                    Toast.makeText(this@MainActivity, "Gagal memproses data lokasi dari server", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onFailure(call: Call<List<UserResponse>>, t: Throwable) {
+                Toast.makeText(this@MainActivity, "Koneksi Bermasalah: ${t.message}", Toast.LENGTH_SHORT).show()
+            }
+        })
+    }
+
+    // Wajib: Teruskan siklus hidup Activity ke MapView agar hemat RAM/Baterai
+    override fun onResume() {
+        super.onResume()
+        map.onResume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        map.onPause()
+    }
+}
+
+error respon hasil dari build output seperti ini :
+Executing tasks: [:app:assembleDebug] in project D:\DOKUMEN ANE\Projek saya\BANTU-IN DEMO
+
+
+> Configure project :app
+AGPBI: {"kind":"warning","text":"The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.\nTo suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties","sources":[{}]}
+AGPBI: {"kind":"warning","text":"The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.\nTo suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties","sources":[{}]}
+AGPBI: {"kind":"warning","text":"The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.\nTo suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties","sources":[{}]}
+AGPBI: {"kind":"warning","text":"The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.\nTo suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties","sources":[{}]}
+
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:generateDebugGlobalSynthetics UP-TO-DATE
+> Task :app:generateDebugRFile
+> Task :app:checkDebugDuplicateClasses
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+
+> Task :app:compileDebugKotlin
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:7:22 Unresolved reference 'Activity'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:9:31 Unresolved reference 'MapView'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:11:5 'onCreate' overrides nothing.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:11:47 Unresolved reference 'Bundle'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:12:9 Unresolved reference 'Activity'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:12:15 Unresolved reference 'onCreate'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:15:19 Unresolved reference 'applicationContext'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:16:9 Unresolved reference 'Configuration'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:16:47 Unresolved reference 'PreferenceManager'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:18:9 Unresolved reference 'Configuration'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:18:54 Unresolved reference 'packageName'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:21:26 Unresolved reference 'FrameLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:24:15 Unresolved reference 'MapView'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:24:29 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:24:35 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:25:13 Unresolved reference 'setTileSource'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:25:27 Unresolved reference 'TileSourceFactory'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:26:13 Unresolved reference 'setMultiTouchControls'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:30:33 Unresolved reference 'controller'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:32:26 Unresolved reference 'GeoPoint'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:38:31 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:38:50 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:38:56 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:39:13 Unresolved reference 'orientation'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:39:27 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:40:13 Unresolved reference 'setPadding'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:41:13 Unresolved reference 'layoutParams'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:41:28 Unresolved reference 'FrameLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:42:17 Unresolved reference 'FrameLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:43:17 Unresolved reference 'FrameLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:44:15 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:44:21 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:45:17 Unresolved reference 'gravity'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:50:24 Unresolved reference 'Button'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:50:37 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:50:43 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:51:13 Unresolved reference 'text'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:52:13 Unresolved reference 'layoutParams'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:52:28 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:53:17 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:54:17 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:55:15 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:55:21 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:56:17 Unresolved reference 'setMargins'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:61:23 Unresolved reference 'Button'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:61:36 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:61:42 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:62:13 Unresolved reference 'text'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:63:13 Unresolved reference 'layoutParams'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:63:28 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:64:17 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:65:17 Unresolved reference 'LinearLayout'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:70:25 Unresolved reference 'addView'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:71:25 Unresolved reference 'addView'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:74:9 Unresolved reference 'setContentView'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:77:18 Unresolved reference 'setOnClickListener'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:81:17 Unresolved reference 'setOnClickListener'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:87:19 Unresolved reference 'BantuInApi'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:90:24 Unresolved reference 'UserRequest'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:98:53 Unresolved reference 'Callback'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:98:62 Unresolved reference 'ApiResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:99:13 'onResponse' overrides nothing.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:99:43 Unresolved reference 'Call'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:99:48 Unresolved reference 'ApiResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:99:81 Unresolved reference 'ApiResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:101:55 Unresolved reference 'message'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:102:21 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:102:80 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:105:40 Unresolved reference 'GeoPoint'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:106:39 Unresolved reference 'Marker'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:106:51 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:106:57 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:107:25 Unresolved reference 'position'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:108:25 Unresolved reference 'setAnchor'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:108:35 Unresolved reference 'Marker'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:108:57 Unresolved reference 'Marker'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:109:25 Unresolved reference 'title'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:111:25 Unresolved reference 'overlays'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:112:25 Unresolved reference 'invalidate'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:114:21 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:114:106 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:118:13 'onFailure' overrides nothing.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:118:42 Unresolved reference 'Call'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:118:47 Unresolved reference 'ApiResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:119:17 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:119:74 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:125:19 Unresolved reference 'BantuInApi'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:132:95 Unresolved reference 'Callback'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:132:109 Unresolved reference 'UserResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:133:13 'onResponse' overrides nothing.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:133:43 Unresolved reference 'Call'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:133:53 Unresolved reference 'UserResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:133:93 Unresolved reference 'UserResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:135:59 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:137:38 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:137:38 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
+fun <T> Collection<T>.isNotEmpty(): Boolean
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:139:29 Unresolved reference 'overlays'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:143:39 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:143:46 Unresolved reference 'location'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:144:39 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:144:46 Unresolved reference 'location'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:145:48 Unresolved reference 'GeoPoint'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:147:42 Unresolved reference 'Marker'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:147:54 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:147:60 Cannot infer type for this parameter. Specify it explicitly.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:148:33 Unresolved reference 'position'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:149:33 Unresolved reference 'setAnchor'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:149:43 Unresolved reference 'Marker'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:149:65 Unresolved reference 'Marker'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:150:33 Unresolved reference 'title'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:150:48 Unresolved reference 'name'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:151:33 Unresolved reference 'snippet'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:151:63 Unresolved reference 'role'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:153:33 Unresolved reference 'overlays'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:157:42 Unresolved reference 'GeoPoint'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:158:29 Unresolved reference 'controller'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:159:29 Unresolved reference 'invalidate'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:161:25 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:164:29 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:167:25 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:170:29 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:174:21 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:174:98 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:178:13 'onFailure' overrides nothing.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:178:42 Unresolved reference 'Call'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:178:52 Unresolved reference 'UserResponse'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:179:17 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:179:87 Unresolved reference 'Toast'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:185:5 'onResume' overrides nothing.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:186:9 Unresolved reference 'Activity'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:186:15 Unresolved reference 'onResume'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:187:13 Unresolved reference 'onResume'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:190:5 'onPause' overrides nothing.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:191:9 Unresolved reference 'Activity'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:191:15 Unresolved reference 'onPause'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/MainActivity.kt:192:13 Unresolved reference 'onPause'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Color.kt:3:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Color.kt:5:16 Unresolved reference 'Color'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Color.kt:6:20 Unresolved reference 'Color'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Color.kt:7:14 Unresolved reference 'Color'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Color.kt:9:16 Unresolved reference 'Color'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Color.kt:10:20 Unresolved reference 'Color'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Color.kt:11:14 Unresolved reference 'Color'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:5:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:6:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:7:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:8:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:9:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:10:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:11:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:12:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:14:31 Unresolved reference 'darkColorScheme'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:20:32 Unresolved reference 'lightColorScheme'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:36:2 Unresolved reference 'Composable'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:38:26 Unresolved reference 'isSystemInDarkTheme'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:41:15 Unresolved reference 'Composable'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:45:27 Unresolved reference 'LocalContext'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:46:28 Unresolved reference 'dynamicDarkColorScheme'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:46:65 Unresolved reference 'dynamicLightColorScheme'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Theme.kt:53:5 Unresolved reference 'MaterialTheme'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:3:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:4:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:5:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:6:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:7:17 Unresolved reference 'compose'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:10:18 Unresolved reference 'Typography'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:11:17 Unresolved reference 'TextStyle'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:12:22 Unresolved reference 'FontFamily'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:13:22 Unresolved reference 'FontWeight'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:14:23 Unresolved reference 'sp'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:15:25 Unresolved reference 'sp'.
+e: file:///D:/DOKUMEN%20ANE/Projek%20saya/BANTU-IN%20DEMO/app/src/main/java/com/example/bantu_in/ui/theme/Type.kt:16:29 Unresolved reference 'sp'.
+
+> Task :app:mergeExtDexDebug
+> Task :app:compileDebugKotlin FAILED
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugResources
+> Task :app:mergeDebugNativeLibs NO-SOURCE
+> Task :app:stripDebugDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+* Exception is:
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileDebugKotlin'.
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:135)
+	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:288)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:133)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:121)
+	at org.gradle.api.internal.tasks.execution.ProblemsTaskPathTrackingTaskExecuter.execute(ProblemsTaskPathTrackingTaskExecuter.java:41)
+	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)
+	at org.gradle.execution.plan.DefaultNodeExecutor.executeLocalTaskNode(DefaultNodeExecutor.java:55)
+	at org.gradle.execution.plan.DefaultNodeExecutor.execute(DefaultNodeExecutor.java:34)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:355)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:343)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:339)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:84)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:339)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:328)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
+Caused by: org.gradle.workers.internal.DefaultWorkerExecutor$WorkExecutionException: A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+	at org.gradle.workers.internal.DefaultWorkerExecutor$WorkItemExecution.waitForCompletion(DefaultWorkerExecutor.java:289)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.lambda$waitForItemsAndGatherFailures$2(DefaultAsyncWorkTracker.java:130)
+	at org.gradle.internal.Factories$1.create(Factories.java:30)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.lambda$withoutLocks$2(DefaultWorkerLeaseService.java:350)
+	at org.gradle.internal.work.ResourceLockStatistics$1.measure(ResourceLockStatistics.java:43)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withoutLocks(DefaultWorkerLeaseService.java:348)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withoutLocks(DefaultWorkerLeaseService.java:332)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withoutLock(DefaultWorkerLeaseService.java:337)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForItemsAndGatherFailures(DefaultAsyncWorkTracker.java:126)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForItemsAndGatherFailures(DefaultAsyncWorkTracker.java:92)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForAll(DefaultAsyncWorkTracker.java:78)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForCompletion(DefaultAsyncWorkTracker.java:66)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$3.run(TaskExecution.java:267)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:30)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:27)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.run(DefaultBuildOperationRunner.java:48)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeAction(TaskExecution.java:244)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeActions(TaskExecution.java:227)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeWithPreviousOutputFiles(TaskExecution.java:210)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.execute(TaskExecution.java:176)
+	at org.gradle.internal.execution.steps.ExecuteStep.executeInternal(ExecuteStep.java:167)
+	at org.gradle.internal.execution.steps.ExecuteStep.access$000(ExecuteStep.java:47)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:137)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:134)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:134)
+	at org.gradle.internal.execution.steps.ExecuteStep$Mutable.execute(ExecuteStep.java:80)
+	at org.gradle.internal.execution.steps.CancelExecutionStep.execute(CancelExecutionStep.java:42)
+	at org.gradle.internal.execution.steps.TimeoutStep.executeWithoutTimeout(TimeoutStep.java:75)
+	at org.gradle.internal.execution.steps.TimeoutStep.execute(TimeoutStep.java:55)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:51)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:29)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.executeMutable(RemovePreviousOutputsStep.java:67)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.executeMutable(RemovePreviousOutputsStep.java:39)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:42)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:24)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:69)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:46)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.executeMutable(ResolveInputChangesStep.java:39)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.executeMutable(ResolveInputChangesStep.java:28)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.BuildCacheStep.executeWithoutCache(BuildCacheStep.java:189)
+	at org.gradle.internal.execution.steps.BuildCacheStep.lambda$execute$1(BuildCacheStep.java:76)
+	at org.gradle.internal.Either$Right.fold(Either.java:176)
+	at org.gradle.internal.execution.caching.CachingState.fold(CachingState.java:62)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:74)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:49)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.executeMutable(StoreExecutionStateStep.java:46)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.executeMutable(StoreExecutionStateStep.java:35)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.executeBecause(SkipUpToDateStep.java:75)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.lambda$execute$2(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:35)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:37)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:27)
+	at org.gradle.internal.execution.steps.ResolveMutableCachingStateStep.executeDelegate(ResolveMutableCachingStateStep.java:70)
+	at org.gradle.internal.execution.steps.ResolveMutableCachingStateStep.executeDelegate(ResolveMutableCachingStateStep.java:32)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:69)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:37)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.executeMutable(ResolveChangesStep.java:63)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.executeMutable(ResolveChangesStep.java:34)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.ValidateStep$Mutable.executeDelegate(ValidateStep.java:79)
+	at org.gradle.internal.execution.steps.ValidateStep$Mutable.executeDelegate(ValidateStep.java:65)
+	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:99)
+	at org.gradle.internal.execution.steps.ValidateStep$Mutable.execute(ValidateStep.java:65)
+	at org.gradle.internal.execution.steps.CaptureMutableStateBeforeExecutionStep.executeMutable(CaptureMutableStateBeforeExecutionStep.java:86)
+	at org.gradle.internal.execution.steps.CaptureMutableStateBeforeExecutionStep.execute(CaptureMutableStateBeforeExecutionStep.java:65)
+	at org.gradle.internal.execution.steps.CaptureMutableStateBeforeExecutionStep.execute(CaptureMutableStateBeforeExecutionStep.java:45)
+	at org.gradle.internal.execution.steps.SkipEmptyMutableWorkStep.executeWithNonEmptySources(SkipEmptyMutableWorkStep.java:210)
+	at org.gradle.internal.execution.steps.SkipEmptyMutableWorkStep.executeMutable(SkipEmptyMutableWorkStep.java:90)
+	at org.gradle.internal.execution.steps.SkipEmptyMutableWorkStep.executeMutable(SkipEmptyMutableWorkStep.java:53)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsStartedStep.execute(MarkSnapshottingInputsStartedStep.java:38)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.executeMutable(LoadPreviousExecutionStateStep.java:36)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.executeMutable(LoadPreviousExecutionStateStep.java:23)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.executeMutable(HandleStaleOutputsStep.java:77)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.executeMutable(HandleStaleOutputsStep.java:43)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.lambda$executeMutable$0(AssignMutableWorkspaceStep.java:34)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$4.withWorkspace(TaskExecution.java:305)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.executeMutable(AssignMutableWorkspaceStep.java:30)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.executeMutable(AssignMutableWorkspaceStep.java:21)
+	at org.gradle.internal.execution.steps.MutableStep.execute(MutableStep.java:26)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:40)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:23)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.lambda$execute$2(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:39)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:46)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:34)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:56)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:38)
+	at org.gradle.internal.execution.impl.DefaultExecutionEngine$1.execute(DefaultExecutionEngine.java:68)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:132)
+	... 30 more
+Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilation error. See log for more details
+	at org.jetbrains.kotlin.gradle.tasks.TasksUtilsKt.throwExceptionIfCompilationFailed(tasksUtils.kt:21)
+	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.run(GradleKotlinCompilerWork.kt:119)
+	at org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction.execute(GradleCompilerRunnerWithWorkers.kt:74)
+	at org.gradle.workers.internal.DefaultWorkerServer.execute(DefaultWorkerServer.java:68)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:64)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:61)
+	at org.gradle.internal.classloader.ClassLoaderUtils.executeInClassloader(ClassLoaderUtils.java:102)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.lambda$execute$0(NoIsolationWorkerFactory.java:61)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:44)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:41)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.workers.internal.AbstractWorker.executeWrappedInBuildOperation(AbstractWorker.java:41)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.execute(NoIsolationWorkerFactory.java:58)
+	at org.gradle.workers.internal.DefaultWorkerExecutor.lambda$submitWork$0(DefaultWorkerExecutor.java:176)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runExecution(DefaultConditionalExecutionQueue.java:194)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.access$700(DefaultConditionalExecutionQueue.java:127)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner$1.run(DefaultConditionalExecutionQueue.java:169)
+	at org.gradle.internal.Factories$1.create(Factories.java:30)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.lambda$withLocksAcquired$0(DefaultWorkerLeaseService.java:275)
+	at org.gradle.internal.work.ResourceLockStatistics$1.measure(ResourceLockStatistics.java:43)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocksAcquired(DefaultWorkerLeaseService.java:273)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:265)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:128)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:133)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runBatch(DefaultConditionalExecutionQueue.java:164)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.run(DefaultConditionalExecutionQueue.java:133)
+	... 2 more
+
+
+BUILD FAILED in 1m 32s
+28 actionable tasks: 11 executed, 17 up-to-date
+

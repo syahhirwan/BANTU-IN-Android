@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#F5F5F5">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:gravity="center_horizontal">
+
+        <ImageView
+            android:id="@+id/imgLogoText"
+            android:layout_width="321dp"
+            android:layout_height="141dp"
+            android:layout_marginTop="25dp"
+            android:layout_marginBottom="6dp"
+            android:adjustViewBounds="true"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_bantuin_judul2" />
+
+        <LinearLayout
+            android:id="@+id/layoutLoginContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="visible">
+
+            <TextView
+                android:id="@+id/tvLoginTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Masuk via Kode OTP (Utama)"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="#333333"
+                android:layout_marginBottom="16dp"/>
+
+            <EditText
+                android:id="@+id/etLoginInput"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:hint="Nomor HP atau Alamat Email"
+                android:background="#FFFFFF"
+                android:padding="12dp"
+                android:layout_marginBottom="12dp"
+                android:elevation="2dp"/>
+
+            <EditText
+                android:id="@+id/etLoginPassword"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:hint="Kata Sandi (Password)"
+                android:inputType="textPassword"
+                android:background="#FFFFFF"
+                android:padding="12dp"
+                android:layout_marginBottom="8dp"
+                android:visibility="gone"
+                android:elevation="2dp"/>
+
+            <LinearLayout
+                android:id="@+id/layoutOtpLoginField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:layout_marginBottom="12dp">
+                <EditText
+                    android:id="@+id/etOtpLoginCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:hint="Masukkan 6 Digit OTP Masuk"
+                    android:inputType="number"
+                    android:gravity="center"
+                    android:background="#FFFFFF"
+                    android:elevation="2dp"/>
+            </LinearLayout>
+
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp">
+
+                <TextView
+                    android:id="@+id/tvToggleLoginMethod"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentLeft="true"
+                    android:text="Masuk pakai Password"
+                    android:textColor="#232422"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvForgotPassword"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Lupa Password?"
+                    android:textColor="#FF5722"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    android:layout_alignParentRight="true"/>
+            </RelativeLayout>
+
+            <Button
+                android:id="@+id/btnSubmitLogin"
+                android:layout_width="match_parent"
+                android:layout_height="55dp"
+                android:text="KIRIM KODE OTP"
+                android:textStyle="bold"
+                android:backgroundTint="#4CAF50"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="16dp"/>
+
+            <TextView
+                android:id="@+id/tvToRegister"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="Belum punya akun? Daftar di sini"
+                android:textColor="#000000"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/layoutRegisterContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Buat Akun Baru"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="#333333"
+                android:layout_marginBottom="16dp"/>
+
+            <EditText
+                android:id="@+id/etRegNama"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:hint="Nama Lengkap Anda"
+                android:background="#FFFFFF"
+                android:padding="12dp"
+                android:layout_marginBottom="12dp"
+                android:elevation="2dp"/>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="4dp">
+                <EditText
+                    android:id="@+id/etRegPhone"
+                    android:layout_width="0dp"
+                    android:layout_height="50dp"
+                    android:layout_weight="1"
+                    android:hint="Nomor HP"
+                    android:inputType="phone"
+                    android:background="#FFFFFF"
+                    android:padding="12dp"
+                    android:elevation="2dp"/>
+                <Button
+                    android:id="@+id/btnVerifyPhone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="50dp"
+                    android:layout_marginStart="8dp"
+                    android:text="Kirim OTP"
+                    android:textSize="11sp"
+                    android:backgroundTint="#2196F3"/>
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/etOtpPhoneCode"
+                android:layout_width="match_parent"
+                android:layout_height="45dp"
+                android:hint="Masukkan OTP SMS"
+                android:inputType="number"
+                android:background="#E8F5E9"
+                android:padding="10dp"
+                android:gravity="center"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone"/>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="4dp">
+                <EditText
+                    android:id="@+id/etRegEmail"
+                    android:layout_width="0dp"
+                    android:layout_height="50dp"
+                    android:layout_weight="1"
+                    android:hint="Alamat Email"
+                    android:inputType="textEmailAddress"
+                    android:background="#FFFFFF"
+                    android:padding="12dp"
+                    android:elevation="2dp"/>
+                <Button
+                    android:id="@+id/btnVerifyEmail"
+                    android:layout_width="wrap_content"
+                    android:layout_height="50dp"
+                    android:layout_marginStart="8dp"
+                    android:text="Kirim Kode"
+                    android:textSize="11sp"
+                    android:backgroundTint="#2196F3"/>
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/etOtpEmailCode"
+                android:layout_width="match_parent"
+                android:layout_height="45dp"
+                android:hint="Masukkan Kode Verifikasi Email"
+                android:inputType="number"
+                android:background="#E8F5E9"
+                android:padding="10dp"
+                android:gravity="center"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone"/>
+
+            <EditText
+                android:id="@+id/etRegPassword"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:hint="Password (Min 8 Karakter + Simbol)"
+                android:inputType="textPassword"
+                android:background="#FFFFFF"
+                android:padding="12dp"
+                android:layout_marginBottom="12dp"
+                android:elevation="2dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Mendaftar Sebagai:"
+                android:textStyle="bold"
+                android:layout_marginBottom="6dp"
+                android:textColor="#555555"/>
+
+            <Spinner
+                android:id="@+id/spinnerRegRole"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:background="#FFFFFF"
+                android:elevation="2dp"
+                android:layout_marginBottom="24dp"/>
+
+            <Button
+                android:id="@+id/btnSubmitRegister"
+                android:layout_width="match_parent"
+                android:layout_height="55dp"
+                android:text="DAFTAR SEKARANG"
+                android:textStyle="bold"
+                android:backgroundTint="#4CAF50"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="16dp"/>
+
+            <TextView
+                android:id="@+id/tvToLogin"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="Sudah punya akun? Masuk di sini"
+                android:textColor="#666666"
+                android:textSize="14sp"/>
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>
